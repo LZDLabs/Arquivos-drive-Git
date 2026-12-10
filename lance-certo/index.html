@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lance Certo</title>
+<meta name="claude:search" content="Assistente de xadrez para celular: você envia o print do tabuleiro do seu jogo, o app encontra o tabuleiro, reconhece as peças, descobre se você joga de brancas ou pretas e o Stockfish mostra o melhor lance com uma seta. Tabuleiro verde e creme em tela escura, painel com avaliação, linhas do motor e alerta de xeque-mate. Parecido com um analisador de posição por foto.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ferramenta de bolso, direta, confiante, em português curto.
+   IDEA: um treinador ao lado do tabuleiro — o tabuleiro é a tela, a seta é a resposta.
+   PICTURE: o próprio tabuleiro grande com a seta do melhor lance e a barra de avaliação.
+   COLOUR and TYPE: verde-floresta profundo, casas creme/verde, seta azul-elétrica; Figtree 800/400.
+   LAYOUT: celular: título+botão, tabuleiro, lance, ajustes. Acima de 900px: tabuleiro à esquerda, painel à direita. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#eef0e6,#121810);--card:light-dark(#ffffff,#1c2419);--line:light-dark(#d6dbc9,#2c3828);
+  --ink:light-dark(#18200f,#eef2e6);--mute:light-dark(#5b6650,#9eab92);
+  --lt:#ebecd0;--dk:#779556;--acc:#2f7bff;--acc2:light-dark(#1559d6,#6ea2ff);--mate:#ff4d3d;--warn:#ff9a1f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,label:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.top{display:flex;align-items:center;gap:12px;padding:14px max(4vw,14px) 10px;max-width:1180px;margin:auto}
+.top h1{font-size:clamp(26px,6vw,34px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-.02em}
+.top .st{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--warn)}.dot.ok{background:#3ccf5a}.dot.err{background:var(--mate)}
+.grow{flex:1}
+.up{display:inline-flex;align-items:center;gap:8px;background:var(--acc);color:#fff;border:0;border-radius:14px;padding:0 18px;min-height:48px;font-weight:800;font-size:16px;white-space:nowrap;box-shadow:0 6px 18px -8px var(--acc)}
+.up input{display:none}
+main{max-width:1180px;margin:auto;padding:0 max(4vw,14px) 40px;display:grid;gap:18px}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}}
+.bw{display:flex;gap:8px}
+.eval{width:14px;border-radius:7px;overflow:hidden;background:#2b2b2b;display:flex;flex-direction:column;justify-content:flex-end}
+.eval i{display:block;background:#f4f4f0;transition:height .4s;height:50%}
+.board{position:relative;flex:1;aspect-ratio:1;border-radius:10px;overflow:hidden;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);box-shadow:0 18px 40px -22px #000;touch-action:manipulation;user-select:none}
+.sq{position:relative;background:var(--lt)}.sq.d{background:var(--dk)}
+.sq img{position:absolute;inset:3%;width:94%;height:94%;pointer-events:none}
+.sq .c{position:absolute;font-size:clamp(9px,2.2vw,12px);font-weight:800;line-height:1;color:var(--dk)}.sq.d .c{color:var(--lt)}
+.sq .c.r{top:3px;left:3px}.sq .c.f{bottom:2px;right:3px}
+.sq.hl::after{content:"";position:absolute;inset:0;background:rgba(255,214,0,.42)}
+.sq.sel::after{content:"";position:absolute;inset:0;background:rgba(47,123,255,.45)}
+.sq.tg::before{content:"";position:absolute;inset:36%;border-radius:50%;background:rgba(0,0,0,.22);z-index:2}
+.sq.doubt{box-shadow:inset 0 0 0 3px var(--warn)}
+.board svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+.drop{position:absolute;inset:0;z-index:4;display:grid;place-items:center;text-align:center;padding:24px;background:rgba(14,20,12,.72);color:#fff;backdrop-filter:blur(2px)}
+.drop b{display:block;font-size:22px;line-height:1.15;margin-bottom:6px}.drop p{margin:0 0 14px;color:#d8e0cf;font-size:15px;max-width:30ch}
+.drop.hide{display:none}
+.panel{display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.mv{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.mv .san{font-size:clamp(38px,9vw,52px);font-weight:800;line-height:1.05;letter-spacing:-.02em}
+.mv .ev{font-size:18px;font-weight:800;color:var(--mute);white-space:nowrap}
+.desc{margin:4px 0 0;color:var(--mute);font-size:16px}
+.mate{display:none;margin-top:10px;background:var(--mate);color:#fff;border-radius:10px;padding:8px 12px;font-weight:800}
+.mate.on{display:block;animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(255,77,61,.25)}}
+@media(prefers-reduced-motion:reduce){.mate.on{animation:none}.eval i{transition:none}}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:transparent;font-weight:600}
+.btn.p{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.lines{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:6px;font-size:14px}
+.lines li{display:flex;gap:10px;color:var(--mute)}.lines b{color:var(--ink);min-width:4.2em;white-space:nowrap}
+.lines span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.set{display:grid;gap:12px}
+.set .k{font-size:13px;color:var(--mute);margin-bottom:4px}
+.seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{flex:1;min-height:40px;border:0;background:transparent;border-radius:9px;font-weight:600;font-size:15px;white-space:nowrap}
+.seg button.on{background:var(--card);box-shadow:0 1px 4px rgba(0,0,0,.18);color:var(--acc2);font-weight:800}
+.msg{font-size:15px;margin:0;color:var(--ink)}.msg.w{color:var(--warn)}.msg.e{color:var(--mate)}
+.pal{display:none;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:10px}
+.pal.on{display:grid}
+.pal button{aspect-ratio:1;border-radius:10px;border:1px solid var(--line);background:var(--lt);padding:3px;display:grid;place-items:center;font-size:13px;font-weight:800;color:#333}
+.pal button.on{outline:3px solid var(--acc);outline-offset:1px}
+.pal img{width:100%;height:100%}
+.small{font-size:13px;color:var(--mute);margin:8px 0 0}
+details.small summary{cursor:pointer}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="grow">
+    <h1>Lance Certo</h1>
+    <div class="st"><span class="dot" id="dot"></span><span id="est">Carregando o motor…</span></div>
+  </div>
+  <label class="up" tabindex="0">Enviar print<input type="file" id="file" accept="image/*"></label>
+</header>
+<main>
+  <section>
+    <div class="bw">
+      <div class="eval" aria-label="Barra de avaliação"><i id="evbar"></i></div>
+      <div class="board" id="board">
+        <div class="drop" id="drop"><div><b>Mande o print do seu jogo</b><p>Tire um print da tela do app de xadrez na sua vez e envie aqui. Eu acho o tabuleiro, vejo sua cor e mostro o melhor lance.</p><label class="up" tabindex="0">Escolher print<input type="file" id="file2" accept="image/*"></label></div></div>
+      </div>
+    </div>
+    <p class="small">Dica: no computador dá para colar o print com Ctrl+V. Toque nas peças para registrar os lances seguintes sem precisar de novo print.</p>
+  </section>
+  <section class="panel">
+    <div class="card" aria-live="polite">
+      <div class="mv"><span class="san" id="san">—</span><span class="ev" id="ev"></span></div>
+      <p class="desc" id="desc">Envie um print para começar.</p>
+      <div class="mate" id="mate"></div>
+      <div class="row">
+        <button class="btn p" id="play">Joguei esse lance</button>
+        <button class="btn" id="again">Analisar de novo</button>
+      </div>
+      <ul class="lines" id="lines"></ul>
+    </div>
+    <div class="card set">
+      <p class="msg" id="msg">Primeiro uso: envie um print do <b>início de uma partida</b> (peças na posição inicial). Eu aprendo o estilo das peças e guardo.</p>
+      <div><div class="k">Você joga de</div><div class="seg" id="segColor"><button data-v="w">Brancas</button><button data-v="b">Pretas</button></div></div>
+      <div><div class="k">Vez de jogar</div><div class="seg" id="segTurn"><button data-v="me">Minha</button><button data-v="bot">Do adversário</button></div></div>
+      <div><div class="k">Força do motor</div><div class="seg" id="segPow"><button data-v="1000">Rápido</button><button data-v="3000">Forte</button><button data-v="8000">Máximo</button></div></div>
+      <div class="row" style="margin-top:0">
+        <button class="btn" id="edit">Corrigir peças</button>
+        <button class="btn" id="startpos">Posição inicial</button>
+        <button class="btn" id="undo">Desfazer</button>
+      </div>
+      <div class="pal" id="pal"></div>
+      <details class="small"><summary>Estilo de peças aprendido</summary>
+        <p id="tinfo"></p>
+        <button class="btn" id="forget">Esquecer estilo</button>
+        <p>Use contra os bots ou em análise. Usar motor em partidas contra pessoas viola as regras de fair play dos sites de xadrez. Motor: Stockfish 19 (GPLv3). Peças: Wikimedia Commons, CC BY-SA 3.0.</p>
+      </details>
+    </div>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
