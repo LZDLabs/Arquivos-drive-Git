@@ -1,0 +1,33 @@
+name: Build APK Lance Certo
+on:
+  push:
+    paths: ['lance-certo/**', 'android-lance-certo/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Copiar app web para assets
+        run: |
+          mkdir -p android-lance-certo/app/src/main/assets/www
+          cp lance-certo/*.html lance-certo/*.js lance-certo/*.wasm android-lance-certo/app/src/main/assets/www/
+      - name: Compilar APK
+        working-directory: android-lance-certo
+        run: gradle assembleRelease --no-daemon --stacktrace
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android-lance-certo/app/build/outputs/apk/release/app-release.apk LanceCerto.apk
+          gh release create "apk-${{ github.run_number }}" LanceCerto.apk \
+            --target "${{ github.sha }}" --title "Lance Certo APK #${{ github.run_number }}" \
+            --notes "APK do Lance Certo gerado automaticamente." --prerelease
+      - uses: actions/upload-artifact@v4
+        with: { name: LanceCerto-apk, path: LanceCerto.apk }
